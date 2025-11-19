@@ -1,0 +1,8 @@
+services:
+  mimir_mcp_server:
+    container_name: mimir_mcp_srv
+    build: .
+    restart: always
+    ports:
+      - "8060:8060"
+    network_mode: host
