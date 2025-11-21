@@ -3,6 +3,16 @@ services:
     container_name: mimir_mcp_srv
     build: .
     restart: always
-    ports:
-      - "8060:8060"
     network_mode: host
+
+  ssh-tunnel:
+    image: alpine:latest
+    container_name: mimir_ssh_tunnel
+    restart: always
+    command: sh -c "
+      apk add --no-cache openssh-client &&
+      ssh -o StrictHostKeyChecking=no -v -N -L 0.0.0.0:${LOCAL_PORT}:${REMOTE_ADDR_L}:${REMOTE_PORT_L} ${SSH_USER}@${SSH_HOST} -i /root/.ssh/id_ed25519"
+    ports:
+      - "${LOCAL_PORT}:${LOCAL_PORT}"
+    volumes:
+      - ${SSH_KEY_PATH}:/root/.ssh/id_ed25519:ro

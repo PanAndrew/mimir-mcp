@@ -86,7 +86,7 @@ impl MimirClient {
     pub async fn list_labels(
         &self,
         request_body: HashMap<String, String>,
-    ) -> Result<String> {
+    ) -> Result<serde_json::Value> {
         let url = format!("{}{}", self.config.url, self.config.list_labels_endpoint);
 
         let mut req_builder = self
@@ -106,10 +106,15 @@ impl MimirClient {
             .context("Failed to send request to Mimir")?;
 
         let status = response.status();
+        // let response_body = response
+        //     .text()
+        //     .await
+        //     .context("Failed to read response body")?;
+
         let response_body = response
-            .text()
+            .json::<serde_json::Value>()
             .await
-            .context("Failed to read response body")?;
+            .context("Failed to parse response body as JSON")?;
 
         if !status.is_success() {
             anyhow::bail!(
@@ -126,7 +131,7 @@ impl MimirClient {
         &self,
         label_name: &str,
         request_body: HashMap<String, String>,
-    ) -> Result<String> {
+    ) -> Result<serde_json::Value> {
         
         if !self.config.list_label_values_endpoint.contains("{}"){
             anyhow::bail!(
@@ -157,10 +162,15 @@ impl MimirClient {
             .context("Failed to send request to Mimir")?;
 
         let status = response.status();
+        // let response_body = response
+        //     .text()
+        //     .await
+        //     .context("Failed to read response body")?;
+
         let response_body = response
-            .text()
+            .json::<serde_json::Value>()
             .await
-            .context("Failed to read response body")?;
+            .context("Failed to parse response body as JSON")?;
 
         if !status.is_success() {
             anyhow::bail!(

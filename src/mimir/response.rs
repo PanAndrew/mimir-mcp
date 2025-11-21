@@ -122,3 +122,8 @@ fn decode_xor_chunks(chunks: &[proto::Chunk]) -> Result<Vec<SamplePoint>> {
 
     Ok(samples)
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LabelListResponse {
+    pub data: Vec<String>
+}

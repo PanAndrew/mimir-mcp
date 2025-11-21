@@ -1,5 +1,5 @@
 use crate::config::Config;
-use crate::mimir::{MimirClient, QueryBuilder, ReadRequestBuilder, QueryResponse};
+use crate::mimir::{MimirClient, QueryBuilder, ReadRequestBuilder, QueryResponse, LabelListResponse};
 use crate::mimir::RestBodyBuilder;
 use rmcp::{
     ErrorData as McpError,
@@ -16,6 +16,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
+use toon_format::{encode_default};
 
 /// Parameters for querying Mimir metrics
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
@@ -139,20 +140,29 @@ impl MimirMcpServer {
             .map_err(|e| McpError::internal_error(format!("Mimir query failed: {}", e), None))?;
 
         // Convert to JSON
-        let json_response = QueryResponse::from_read_response(response);
-        let json_str = json_response.to_json()
-            .map_err(|e| McpError::internal_error(format!("JSON serialization failed: {}", e), None))?;
+        let query_response = QueryResponse::from_read_response(response);
+        // let json_str = json_response.to_json()
+        //     .map_err(|e| McpError::internal_error(format!("JSON serialization failed: {}", e), None))?;
 
         let summary = format!(
             "Found {} time series with {} total samples",
-            json_response.results.len(),
-            json_response.results.iter().map(|r| r.samples.len()).sum::<usize>()
+            query_response.results.len(),
+            query_response.results.iter().map(|r| r.samples.len()).sum::<usize>()
         );
+
+        // Convert to TOON
+        let toon_str = encode_default(&query_response)
+            .map_err(|e| McpError::internal_error(format!("Toon encoding failed: {}", e), None))?;
 
         Ok(CallToolResult::success(vec![
             Content::text(summary),
-            Content::text(format!("```json\n{}\n```", json_str)),
+            Content::text(format!("```toon\n{}\n```", toon_str)),
         ]))
+
+        // Ok(CallToolResult::success(vec![
+        //     Content::text(summary),
+        //     Content::text(format!("```json\n{}\n```", json_str)),
+        // ]))
     }
 
 
@@ -193,15 +203,28 @@ impl MimirMcpServer {
             .await
             .map_err(|e| McpError::internal_error(format!("Mimir list labels failed: {}", e), None))?;
 
-        let labels: serde_json::Value = serde_json::from_str(&response_body)
+        let label_list: LabelListResponse = serde_json::from_value(response_body)
             .map_err(|e| McpError::internal_error(format!("Failed to parse Mimir response: {}", e), None))?;
 
-        let response_body = serde_json::to_string_pretty(&labels)
-            .map_err(|e| McpError::internal_error(format!("Failed to serialize labels to JSON: {}", e), None))?;
+        let toon_str = encode_default(&label_list)
+            .map_err(|e| McpError::internal_error(format!("Toon encoding failed: {}", e), None))?;
+
+        let summary = format!("Found {} labels", label_list.data.len());
 
         Ok(CallToolResult::success(vec![
-            Content::text(format!("```json\n{}\n```", response_body)),
+            Content::text(summary),
+            Content::text(format!("```toon\n{}\n```", toon_str)),
         ]))
+
+        // let labels: serde_json::Value = serde_json::from_str(&response_body)
+        //     .map_err(|e| McpError::internal_error(format!("Failed to parse Mimir response: {}", e), None))?;
+
+        // let response_body = serde_json::to_string_pretty(&labels)
+        //     .map_err(|e| McpError::internal_error(format!("Failed to serialize labels to JSON: {}", e), None))?;
+
+        // Ok(CallToolResult::success(vec![
+        //     Content::text(format!("```json\n{}\n```", response_body)),
+        // ]))
     }
 
     /// List available label values in Mimir
@@ -245,15 +268,28 @@ impl MimirMcpServer {
             .await
             .map_err(|e| McpError::internal_error(format!("Mimir list label values failed: {}", e), None))?;
 
-        let labels: serde_json::Value = serde_json::from_str(&response_body)
+        let label_list: LabelListResponse = serde_json::from_value(response_body)
             .map_err(|e| McpError::internal_error(format!("Failed to parse Mimir response: {}", e), None))?;
 
-        let response_body = serde_json::to_string_pretty(&labels)
-            .map_err(|e| McpError::internal_error(format!("Failed to serialize labels to JSON: {}", e), None))?;
+        let toon_str = encode_default(&label_list)
+            .map_err(|e| McpError::internal_error(format!("Toon encoding failed: {}", e), None))?;
+
+        let summary = format!("Found {} values for label '{}'", label_list.data.len(), params.label_name);
 
         Ok(CallToolResult::success(vec![
-            Content::text(format!("```json\n{}\n```", response_body)),
+            Content::text(summary),
+            Content::text(format!("```toon\n{}\n```", toon_str)),
         ]))
+
+        // let labels: serde_json::Value = serde_json::from_str(&response_body)
+        //     .map_err(|e| McpError::internal_error(format!("Failed to parse Mimir response: {}", e), None))?;
+
+        // let response_body = serde_json::to_string_pretty(&labels)
+        //     .map_err(|e| McpError::internal_error(format!("Failed to serialize labels to JSON: {}", e), None))?;
+
+        // Ok(CallToolResult::success(vec![
+        //     Content::text(format!("```json\n{}\n```", response_body)),
+        // ]))
     }
 
     /// List all available metrics in Mimir
@@ -294,15 +330,25 @@ impl MimirMcpServer {
             .await
             .map_err(|e| McpError::internal_error(format!("Mimir list label values failed: {}", e), None))?;
 
-        let labels: serde_json::Value = serde_json::from_str(&response_body)
+        let label_list: LabelListResponse = serde_json::from_value(response_body)
             .map_err(|e| McpError::internal_error(format!("Failed to parse Mimir response: {}", e), None))?;
 
-        let response_body = serde_json::to_string_pretty(&labels)
-            .map_err(|e| McpError::internal_error(format!("Failed to serialize labels to JSON: {}", e), None))?;
+        let toon_str = encode_default(&label_list)
+            .map_err(|e| McpError::internal_error(format!("Toon encoding failed: {}", e), None))?;
+
+        let summary = format!("Found {} metrics", label_list.data.len());
 
         Ok(CallToolResult::success(vec![
-            Content::text(format!("```json\n{}\n```", response_body)),
+            Content::text(summary),
+            Content::text(format!("```toon\n{}\n```", toon_str)),
         ]))
+
+        // let response_str = serde_json::to_string_pretty(&response_body)
+        //     .map_err(|e| McpError::internal_error(format!("Failed to serialize labels to JSON: {}", e), None))?;
+
+        // Ok(CallToolResult::success(vec![
+        //     Content::text(format!("```json\n{}\n```", response_str)),
+        // ]))
     }
 
     /// Helper function to get the current timestamp in milliseconds
