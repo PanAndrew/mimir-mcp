@@ -39,7 +39,7 @@ async fn main() -> Result<()> {
     let tcp_listener = tokio::net::TcpListener::bind(config.mcp.bind_address.clone()).await?;
     tracing::info!("Mimir MCP server listening on http://{}", config.mcp.bind_address);
 
-    let _ = axum::serve(tcp_listener, app_router)
+    axum::serve(tcp_listener, app_router)
         .with_graceful_shutdown(async {
             tokio::signal::ctrl_c().await.unwrap();
             tracing::info!("Received Ctrl+C, shutting down...");

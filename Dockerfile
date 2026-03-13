@@ -9,9 +9,10 @@ COPY proto ./proto
 COPY build.rs .
 COPY Cargo.toml .
 COPY config.toml .
+COPY resources ./resources
 
 RUN cargo build --release
 
-EXPOSE 8060
+EXPOSE 8065
 
 CMD ["cargo", "run", "--release"]

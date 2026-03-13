@@ -11,3 +11,4 @@ timeout_seconds = 60
 bind_address = "0.0.0.0:8065"
 server_name = "mimir-mcp-server"
 version = "0.2.2"
+prompt_path = "resources/prompt_instructions.md"

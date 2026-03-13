@@ -31,6 +31,7 @@ pub struct McpConfig {
     pub bind_address: String,
     pub server_name: String,
     pub version: String,
+    pub prompt_path: String
 }
 
 fn default_remote_read_endpoint() -> String {
@@ -93,6 +94,7 @@ mod tests {
                 bind_address: "0.0.0.0:8020".to_string(),
                 server_name: "test".to_string(),
                 version: "0.1.0".to_string(),
+                prompt_path: "./prompt_description.txt".to_string()
             },
         };
 

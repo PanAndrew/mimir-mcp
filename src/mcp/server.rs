@@ -1,4 +1,4 @@
-use crate::config::Config;
+use crate::config::{Config, McpConfig};
 use crate::mimir::{MimirClient, ProtoQueryBuilder, ReadRequestBuilder, ProtoQueryResponse, LabelListResponse, RestQueryResponse};
 use crate::mimir::RestBodyBuilder;
 use rmcp::{
@@ -19,6 +19,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use toon_format::{encode_default};
 use uuid::Uuid;
+use tokio::fs;
 
 /// Parameters for querying Mimir metrics with Protobuf
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
@@ -101,6 +102,7 @@ pub struct ListLabelValuesRequest {
 pub struct MimirMcpServer {
     client: Arc<MimirClient>,
     tool_router: ToolRouter<Self>,
+    mcp_conf: McpConfig
 }
 
 #[tool_router]
@@ -111,6 +113,7 @@ impl MimirMcpServer {
         Ok(Self {
             client: Arc::new(mimir_client),
             tool_router: Self::tool_router(),
+            mcp_conf: config.mcp
         })
     }
 
@@ -220,7 +223,7 @@ impl MimirMcpServer {
 
         request_body = request_body.end_time(params.end_time);
 
-        if let Some(step) = params.step {
+        if let Some(step) = params.step && !step.is_empty() {
             request_body = request_body.step(step);
         }
         else {
@@ -463,6 +466,10 @@ impl MimirMcpServer {
             Content::text(format!("Supported tenant name: {}", tenant_name)),
         ]))
     }
+
+    async fn read_file_content(&self, path: String) -> Result<String, std::io::Error> {
+        fs::read_to_string(path).await
+    }
 }
 
 #[tool_handler]
@@ -472,11 +479,12 @@ impl rmcp::ServerHandler for MimirMcpServer {
             protocol_version: ProtocolVersion::V_2025_06_18,
             capabilities: ServerCapabilities::builder()
                 .enable_tools()
+                .enable_prompts()
                 .build(),
             server_info: Implementation::from_build_env(),
             instructions: Some("Mimir MCP Server - Provides tools to query data samples, \
             list labels, label values, metrics from a Mimir backend. \
-            This tools allows also to get current timestamp in milliseconds since Unix epoch.".to_string()),
+            This tools allows also to get current timestamp in milliseconds or seconds since Unix epoch.".to_string()),
         }
     }
 
@@ -491,5 +499,58 @@ impl rmcp::ServerHandler for MimirMcpServer {
             tracing::info!(?initialize_headers, %initialize_uri, "initialize from http server");
         }
         Ok(self.get_info())
+    }
+
+    async fn list_prompts(
+        &self,
+        _request: Option<PaginatedRequestParam>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListPromptsResult, McpError> {
+        info!("Listing prompts of Mimir MCP");
+        Ok(ListPromptsResult {
+            prompts: vec![
+                Prompt::new(
+                    "how_to_use_promql_and_analyse_weight_metric_data",
+                    Some("Instructions on how to use PromQL syntax in requests in order to analyse `weight` metric data."),
+                    None
+                )
+            ],
+            next_cursor: None,
+            meta: None
+        })
+    }
+
+    async fn get_prompt(
+        &self,
+        GetPromptRequestParam {name, arguments: _}: GetPromptRequestParam,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<GetPromptResult, McpError> {
+        info!("Getting prompt: {}", name);
+        match name.as_str() {
+            "how_to_use_promql_and_analyse_weight_metric_data" => {
+
+                let path_to_prompt_file = self.mcp_conf.prompt_path.clone();
+                let prompt_instructions =
+                    self.read_file_content(path_to_prompt_file)
+                        .await
+                        .map_err(|e| McpError::internal_error(format!("Failed to read file with prompt instructions: {}", e), None))?;
+
+                Ok(GetPromptResult {
+                    description: None,
+                    messages: vec![
+                        PromptMessage::new_text(
+                            PromptMessageRole::Assistant,
+                            prompt_instructions
+                        )
+                    ],
+                })
+            }
+            _ => Err(McpError::invalid_params(
+                "Prompt not found",
+                Some(serde_json::json!({
+                    "name": name
+                })),
+            )),
+        }
     }
 }

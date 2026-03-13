@@ -6,6 +6,7 @@ services:
     network_mode: host
     volumes:
       - /tmp:/tmp
+      - ./resources:/root/mimir_mcp_server/resources
 
   ssh-tunnel:
     image: alpine:latest
