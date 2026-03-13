@@ -14,6 +14,8 @@ pub struct MimirConfig {
     pub url: String,
     #[serde(default = "default_remote_read_endpoint")]
     pub remote_read_endpoint: String,
+    #[serde(default = "default_query_range_endpoint")]
+    pub query_range_endpoint: String,
     #[serde(default = "default_list_labels_endpoint")]
     pub list_labels_endpoint: String,
     #[serde(default = "default_list_label_values_endpoint")]
@@ -33,6 +35,10 @@ pub struct McpConfig {
 
 fn default_remote_read_endpoint() -> String {
     "/prometheus/api/v1/read".to_string()
+}
+
+fn default_query_range_endpoint() -> String {
+    "/prometheus/api/v1/query_range".to_string()
 }
 
 fn default_list_labels_endpoint() -> String {
@@ -77,10 +83,11 @@ mod tests {
             mimir: MimirConfig {
                 url: "http://localhost:9009".to_string(),
                 remote_read_endpoint: "/prometheus/api/v1/read".to_string(),
+                query_range_endpoint: "/prometheus/api/v1/query_range".to_string(),
                 list_labels_endpoint: "/prometheus/api/v1/labels".to_string(),
                 list_label_values_endpoint: "/prometheus/api/v1/label/{}/values".to_string(),
                 org_id: None,
-                timeout_seconds: 30,
+                timeout_seconds: 60,
             },
             mcp: McpConfig {
                 bind_address: "0.0.0.0:8020".to_string(),

@@ -1,31 +1,48 @@
-use std::collections::HashMap;
-
 pub struct RestBodyBuilder {
-    start_ms: Option<i64>,
-    end_ms: Option<i64>,
+    query: Option<String>,
+    start: Option<u64>,
+    end: Option<u64>,
+    step: Option<String>,
+    timeout: Option<String>,
     matchers: Vec<String>,
-    limit: Option<i32>,
-    label_name: Option<String>,
+    limit: Option<u32>
 }
 
 impl RestBodyBuilder {
     pub fn new() -> Self {
         Self {
-            start_ms: None,
-            end_ms: None,
+            query: None,
+            start: None,
+            end: None,
+            step: None,
+            timeout: None,
             matchers: Vec::new(),
-            limit: None,
-            label_name: None,
+            limit: None
         }
     }
 
-    pub fn start_ms(mut self, start_ms: i64) -> Self {
-        self.start_ms = Some(start_ms);
+    pub fn query(mut self, query: String) -> Self {
+        self.query = Some(query);
         self
     }
 
-    pub fn end_ms(mut self, end_ms: i64) -> Self {
-        self.end_ms = Some(end_ms);
+    pub fn start_time(mut self, start_ms: u64) -> Self {
+        self.start = Some(start_ms);
+        self
+    }
+
+    pub fn end_time(mut self, end_ms: u64) -> Self {
+        self.end = Some(end_ms);
+        self
+    }
+
+    pub fn step(mut self, step: String) -> Self {
+        self.step = Some(step);
+        self
+    }
+
+    pub fn timeout(mut self, timeout: String) -> Self {
+        self.timeout = Some(timeout);
         self
     }
 
@@ -34,34 +51,47 @@ impl RestBodyBuilder {
         self
     }
 
-    pub fn limit(mut self, limit: i32) -> Self {
+    pub fn limit(mut self, limit: u32) -> Self {
         self.limit = Some(limit);
         self
     }
 
-    pub fn label_name(mut self, label_name: String) -> Self {
-        self.label_name = Some(label_name);
-        self
-    }
+    pub fn build(self) -> Vec<(String, String)> {
+        let mut params: Vec<(String, String)> = Vec::new();
 
-    pub fn build(self) -> HashMap<String, String> {
-        let mut params: HashMap<String, String> = HashMap::new();
+        if let Some(query) = self.query {
+            params.push(("query".to_string(), query));
+        }
 
-        if let Some(start) = self.start_ms {
-            params.insert("start".to_string(), start.to_string());
+        if let Some(start) = self.start {
+            params.push(("start".to_string(), start.to_string()));
         }
-        if let Some(end) = self.end_ms {
-            params.insert("end".to_string(), end.to_string());
+        if let Some(end) = self.end {
+            params.push(("end".to_string(), end.to_string()));
         }
-        if !self.matchers.is_empty() {
-            for matcher in self.matchers {
-                params.insert("match[]".to_string(), matcher);
-            }
+
+        if let Some(step) = self.step {
+            params.push(("step".to_string(), step));
         }
+
+        if let Some(timeout) = self.timeout {
+            params.push(("timeout".to_string(), timeout));
+        }
+
+        for matcher in self.matchers {
+            params.push(("match[]".to_string(), matcher));
+        }
+
         if let Some(limit) = self.limit {
-            params.insert("limit".to_string(), limit.to_string());
+            params.push(("limit".to_string(), limit.to_string()));
         }
 
         params
+    }
+}
+
+impl Default for RestBodyBuilder {
+    fn default() -> Self {
+        Self::new()
     }
 }

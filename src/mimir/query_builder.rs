@@ -1,13 +1,13 @@
 use crate::proto::{self, read_request};
 
-pub struct QueryBuilder {
-    start_ms: i64,
-    end_ms: i64,
+pub struct ProtoQueryBuilder {
+    start_ms: u64,
+    end_ms: u64,
     matchers: Vec<proto::LabelMatcher>,
 }
 
-impl QueryBuilder {
-    pub fn new(start_ms: i64, end_ms: i64) -> Self {
+impl ProtoQueryBuilder {
+    pub fn new(start_ms: u64, end_ms: u64) -> Self {
         Self {
             start_ms,
             end_ms,
@@ -57,8 +57,8 @@ impl QueryBuilder {
 
     pub fn build(self) -> proto::Query {
         proto::Query {
-            start_timestamp_ms: self.start_ms,
-            end_timestamp_ms: self.end_ms,
+            start_timestamp_ms: self.start_ms as i64,
+            end_timestamp_ms: self.end_ms as i64,
             matchers: self.matchers,
             hints: None,
         }
@@ -115,7 +115,7 @@ mod tests {
 
     #[test]
     fn test_query_builder() {
-        let query = QueryBuilder::new(1000, 2000)
+        let query = ProtoQueryBuilder::new(1000, 2000)
             .match_equal("__name__", "weight")
             .match_equal("instance", "abc")
             .build();
@@ -129,7 +129,7 @@ mod tests {
 
     #[test]
     fn test_read_request_builder() {
-        let query = QueryBuilder::new(1000, 2000)
+        let query = ProtoQueryBuilder::new(1000, 2000)
             .match_equal("__name__", "up")
             .build();
 

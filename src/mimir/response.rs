@@ -10,7 +10,7 @@ pub enum ResponseType {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct QueryResponse {
+pub struct ProtoQueryResponse {
     pub results: Vec<TimeSeriesResult>,
 }
 
@@ -26,7 +26,7 @@ pub struct SamplePoint {
     pub value: f64,
 }
 
-impl QueryResponse {
+impl ProtoQueryResponse {
     /// Convert from protobuf ReadResponse (Samples format)
     pub fn from_read_response(response: proto::ReadResponse) -> Self {
         let results = response
@@ -39,7 +39,7 @@ impl QueryResponse {
             })
             .collect();
 
-        QueryResponse { results }
+        ProtoQueryResponse { results }
     }
 
     pub fn to_json(&self) -> Result<String> {
@@ -72,4 +72,23 @@ impl TimeSeriesResult {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LabelListResponse {
     pub data: Vec<String>
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RestQueryResponse {
+    pub data: Option<DataEntry>
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DataEntry {
+    #[serde(rename = "resultType")]
+    pub result_type: String,
+    pub result: Vec<MetricEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MetricEntry {
+    #[serde(rename = "metric")]
+    pub metrics: HashMap<String, String>,
+    pub values: Vec<(i64, String)>,
 }

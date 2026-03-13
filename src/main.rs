@@ -9,9 +9,10 @@ use mcp::MimirMcpServer;
 use rmcp::transport::streamable_http_server::{
     StreamableHttpService, session::local::LocalSessionManager,
 };
+use anyhow::{Result, Context};
 
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
+async fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_max_level(tracing::Level::INFO)
         .init();
@@ -26,7 +27,7 @@ async fn main() -> anyhow::Result<()> {
         tracing::info!("Tenant ID: {}", org_id);
     }
 
-    let mcp_server = MimirMcpServer::new(config.clone()).expect("Failed to create Mimir MCP Server");
+    let mcp_server = MimirMcpServer::new(config.clone()).await.context("Failed to create Mimir MCP Server")?;
 
     let mimir_mcp_service = StreamableHttpService::new(
         move || Ok(mcp_server.clone()),
@@ -44,7 +45,7 @@ async fn main() -> anyhow::Result<()> {
             tracing::info!("Received Ctrl+C, shutting down...");
         })
         .await
-        .expect(format!("Failed to start server on {}", config.mcp.bind_address).as_str());
+        .context(format!("Failed to start server on {}", config.mcp.bind_address))?;
 
     Ok(())
 }

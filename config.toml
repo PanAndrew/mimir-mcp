@@ -1,6 +1,7 @@
 [mimir]
 url = "http://localhost:8060"
 remote_read_endpoint = "/prometheus/api/v1/read"
+query_range_endpoint = "/prometheus/api/v1/query_range"
 default_list_labels_endpoint = "/prometheus/api/v1/labels"
 default_list_label_values_endpoint = "/prometheus/api/v1/label/{}/values"
 org_id = "scaleo.3338_wpo_alba_waga_a"
@@ -9,4 +10,4 @@ timeout_seconds = 60
 [mcp]
 bind_address = "0.0.0.0:8065"
 server_name = "mimir-mcp-server"
-version = "0.1.0"
+version = "0.2.2"

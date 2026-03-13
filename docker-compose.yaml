@@ -4,6 +4,8 @@ services:
     build: .
     restart: always
     network_mode: host
+    volumes:
+      - /tmp:/tmp
 
   ssh-tunnel:
     image: alpine:latest

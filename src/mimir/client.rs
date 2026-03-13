@@ -5,9 +5,9 @@ use anyhow::{Context, Result};
 use prost::Message;
 use reqwest::Client;
 use snap::raw::{Decoder, Encoder};
-use std::collections::HashMap;
 use std::time::Duration;
 use futures_util::StreamExt;
+use tracing::warn;
 
 pub struct MimirClient {
     client: Client,
@@ -94,7 +94,7 @@ impl MimirClient {
 
     pub async fn list_labels(
         &self,
-        request_body: HashMap<String, String>,
+        request_body: Vec<(String, String)>,
     ) -> Result<serde_json::Value> {
         let url = format!("{}{}", self.config.url, self.config.list_labels_endpoint);
 
@@ -113,18 +113,21 @@ impl MimirClient {
 
         let status = response.status();
 
-        let response_body = response
-            .json::<serde_json::Value>()
+        let body = response
+            .bytes()
             .await
-            .context("Failed to parse response body as JSON")?;
+            .context("Failed to read response body")?;
 
         if !status.is_success() {
             anyhow::bail!(
                 "Mimir returned error status {}: {}",
                 status,
-                response_body
+                String::from_utf8_lossy(&body)
             );
         }
+
+        let response_body = serde_json::from_slice::<serde_json::Value>(&body)
+            .context("Failed to parse response body as JSON")?;
 
         Ok(response_body)
     }
@@ -132,7 +135,7 @@ impl MimirClient {
     pub async fn list_label_values(
         &self,
         label_name: &str,
-        request_body: HashMap<String, String>,
+        request_body: Vec<(String, String)>,
     ) -> Result<serde_json::Value> {
         if !self.config.list_label_values_endpoint.contains("{}") {
             anyhow::bail!(
@@ -161,18 +164,21 @@ impl MimirClient {
 
         let status = response.status();
 
-        let response_body = response
-            .json::<serde_json::Value>()
+        let body = response
+            .bytes()
             .await
-            .context("Failed to parse response body as JSON")?;
+            .context("Failed to read response body")?;
 
         if !status.is_success() {
             anyhow::bail!(
                 "Mimir returned error status {}: {}",
                 status,
-                response_body
+                String::from_utf8_lossy(&body)
             );
         }
+
+        let response_body = serde_json::from_slice::<serde_json::Value>(&body)
+            .context("Failed to parse response body as JSON")?;
 
         Ok(response_body)
     }
@@ -265,9 +271,50 @@ impl MimirClient {
         }
 
         if decoder.has_remaining_bytes() {
-            println!("Warning: {} bytes remaining in buffer after stream ended", decoder.unread_bytes());
+            warn!("Warning: {} bytes remaining in buffer after stream ended", decoder.unread_bytes());
         }
 
         Ok(read_response)
+    }
+
+    pub async fn query_promql(
+        &self,
+        request_body: Vec<(String, String)>,
+    ) -> Result<serde_json::Value> {
+        let url = format!("{}{}", self.config.url, self.config.query_range_endpoint);
+
+        let req_builder = self
+            .client
+            .post(&url)
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .header("Accept", "application/json")
+            .form(&request_body);
+
+        let req_builder = self.add_org_id_header(req_builder);
+
+        let response = req_builder
+            .send()
+            .await
+            .context("Failed to send request to Mimir")?;
+
+        let status = response.status();
+
+        let body = response
+            .bytes()
+            .await
+            .context("Failed to parse response body as JSON")?;
+
+        if !status.is_success() {
+            anyhow::bail!(
+                "Mimir returned error status {}: {}",
+                status,
+                String::from_utf8_lossy(&body)
+            );
+        }
+
+        let response_body = serde_json::from_slice::<serde_json::Value>(&body)
+            .context("Failed to parse response body as JSON")?;
+
+        Ok(response_body)
     }
 }
