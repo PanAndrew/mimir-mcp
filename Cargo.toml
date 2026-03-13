@@ -1,6 +1,6 @@
 [package]
 name = "mimir_mcp"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 
 [lib]
@@ -12,22 +12,25 @@ name = "mimir_mcp"
 path = "src/main.rs"
 
 [dependencies]
-tokio = { version = "1.42", features = ["full"] }
-reqwest = { version = "0.12", features = ["json"] }
-prost = "0.13"
-bytes = "1.9"
+tokio = { version = "1.48", features = ["full"] }
+reqwest = { version = "0.12", features = ["json", "stream"] }
+prost = "0.14"
+prost-types = "0.14"
+bytes = "1.11"
 anyhow = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-toml = "0.8"
+toml = "0.9"
 snap = "1.1"
-rmcp = { git = "https://github.com/modelcontextprotocol/rust-sdk", features = ["transport-streamable-http-server"] }
-schemars = "1.0"
+rmcp = { version = "0.9", features = ["transport-streamable-http-server"] }
+schemars = "1.1"
 chrono = "0.4"
-axum = "0.7"
+axum = "0.8"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3" }
-toon-format = "0.3.6"
+toon-format = "0.4"
+rusty-chunkenc = "0.1"
+futures-util = "0.3"
 
 [build-dependencies]
-prost-build = "0.13"
+prost-build = "0.14"

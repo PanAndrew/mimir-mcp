@@ -62,7 +62,6 @@ impl RestBodyBuilder {
             params.insert("limit".to_string(), limit.to_string());
         }
 
-        // let body = serde_json::to_string(&params)?;
         params
     }
 }

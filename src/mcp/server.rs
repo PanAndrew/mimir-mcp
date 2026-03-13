@@ -132,17 +132,15 @@ impl MimirMcpServer {
         let query = query_builder.build();
         let request = ReadRequestBuilder::new()
             .add_query(query)
+            .add_streamed_xor_chunks_response_type()
             .build();
 
         // Execute query
-        let response = self.client.query_samples(request)
+        let response = self.client.query_streamed_chunks(request)
             .await
             .map_err(|e| McpError::internal_error(format!("Mimir query failed: {}", e), None))?;
 
-        // Convert to JSON
         let query_response = QueryResponse::from_read_response(response);
-        // let json_str = json_response.to_json()
-        //     .map_err(|e| McpError::internal_error(format!("JSON serialization failed: {}", e), None))?;
 
         let summary = format!(
             "Found {} time series with {} total samples",
@@ -158,11 +156,6 @@ impl MimirMcpServer {
             Content::text(summary),
             Content::text(format!("```toon\n{}\n```", toon_str)),
         ]))
-
-        // Ok(CallToolResult::success(vec![
-        //     Content::text(summary),
-        //     Content::text(format!("```json\n{}\n```", json_str)),
-        // ]))
     }
 
 
@@ -215,16 +208,6 @@ impl MimirMcpServer {
             Content::text(summary),
             Content::text(format!("```toon\n{}\n```", toon_str)),
         ]))
-
-        // let labels: serde_json::Value = serde_json::from_str(&response_body)
-        //     .map_err(|e| McpError::internal_error(format!("Failed to parse Mimir response: {}", e), None))?;
-
-        // let response_body = serde_json::to_string_pretty(&labels)
-        //     .map_err(|e| McpError::internal_error(format!("Failed to serialize labels to JSON: {}", e), None))?;
-
-        // Ok(CallToolResult::success(vec![
-        //     Content::text(format!("```json\n{}\n```", response_body)),
-        // ]))
     }
 
     /// List available label values in Mimir
@@ -280,16 +263,6 @@ impl MimirMcpServer {
             Content::text(summary),
             Content::text(format!("```toon\n{}\n```", toon_str)),
         ]))
-
-        // let labels: serde_json::Value = serde_json::from_str(&response_body)
-        //     .map_err(|e| McpError::internal_error(format!("Failed to parse Mimir response: {}", e), None))?;
-
-        // let response_body = serde_json::to_string_pretty(&labels)
-        //     .map_err(|e| McpError::internal_error(format!("Failed to serialize labels to JSON: {}", e), None))?;
-
-        // Ok(CallToolResult::success(vec![
-        //     Content::text(format!("```json\n{}\n```", response_body)),
-        // ]))
     }
 
     /// List all available metrics in Mimir
@@ -342,13 +315,6 @@ impl MimirMcpServer {
             Content::text(summary),
             Content::text(format!("```toon\n{}\n```", toon_str)),
         ]))
-
-        // let response_str = serde_json::to_string_pretty(&response_body)
-        //     .map_err(|e| McpError::internal_error(format!("Failed to serialize labels to JSON: {}", e), None))?;
-
-        // Ok(CallToolResult::success(vec![
-        //     Content::text(format!("```json\n{}\n```", response_str)),
-        // ]))
     }
 
     /// Helper function to get the current timestamp in milliseconds

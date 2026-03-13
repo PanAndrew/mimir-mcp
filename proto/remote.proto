@@ -44,8 +44,10 @@ message Chunk {
   int64 min_time_ms = 1;
   int64 max_time_ms = 2;
   enum Encoding {
-    UNKNOWN = 0;
-    XOR = 1;
+    UNKNOWN         = 0;
+    XOR             = 1;
+    HISTOGRAM       = 2;
+    FLOAT_HISTOGRAM = 3;
   }
   Encoding type = 3;
   bytes data = 4;

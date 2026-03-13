@@ -1,4 +1,4 @@
-use crate::proto;
+use crate::proto::{self, read_request};
 
 pub struct QueryBuilder {
     start_ms: i64,
@@ -67,12 +67,14 @@ impl QueryBuilder {
 
 pub struct ReadRequestBuilder {
     queries: Vec<proto::Query>,
+    accepted_response_types: Vec<String>,
 }
 
 impl ReadRequestBuilder {
     pub fn new() -> Self {
         Self {
             queries: Vec::new(),
+            accepted_response_types: Vec::new(),
         }
     }
 
@@ -81,12 +83,22 @@ impl ReadRequestBuilder {
         self
     }
 
+    pub fn add_samples_response_type(mut self) -> Self {
+        self.accepted_response_types
+            .push((read_request::ResponseType::Samples as u8 as char).to_string());
+        self
+    }
+
+    pub fn add_streamed_xor_chunks_response_type(mut self) -> Self {
+        self.accepted_response_types
+            .push((read_request::ResponseType::StreamedXorChunks as u8 as char).to_string());
+        self
+    }
+
     pub fn build(self) -> proto::ReadRequest {
         proto::ReadRequest {
             queries: self.queries,
-            // Leave accepted_response_types empty - the Accept header controls the response type
-            // Per Prometheus spec: "on an empty accepted list, the SAMPLES response type is assumed"
-            accepted_response_types: Vec::new(),
+            accepted_response_types: self.accepted_response_types,
         }
     }
 }
@@ -104,21 +116,21 @@ mod tests {
     #[test]
     fn test_query_builder() {
         let query = QueryBuilder::new(1000, 2000)
-            .match_equal("__name__", "http_requests_total")
-            .match_equal("job", "api")
+            .match_equal("__name__", "weight")
+            .match_equal("instance", "abc")
             .build();
 
         assert_eq!(query.start_timestamp_ms, 1000);
         assert_eq!(query.end_timestamp_ms, 2000);
         assert_eq!(query.matchers.len(), 2);
         assert_eq!(query.matchers[0].name, "__name__");
-        assert_eq!(query.matchers[0].value, "http_requests_total");
+        assert_eq!(query.matchers[0].value, "weight");
     }
 
     #[test]
     fn test_read_request_builder() {
         let query = QueryBuilder::new(1000, 2000)
-            .match_equal("__name__", "cpu_usage")
+            .match_equal("__name__", "up")
             .build();
 
         let request = ReadRequestBuilder::new()
