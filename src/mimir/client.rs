@@ -1,11 +1,13 @@
 use crate::config::MimirConfig;
+use crate::mimir::chunked_stream_decoder::{ChunkedStreamDecoder, decode_xor_chunks_to_samples};
 use crate::proto;
 use anyhow::{Context, Result};
 use prost::Message;
 use reqwest::Client;
 use snap::raw::{Decoder, Encoder};
-use std::time::Duration;
 use std::collections::HashMap;
+use std::time::Duration;
+use futures_util::StreamExt;
 
 pub struct MimirClient {
     client: Client,
@@ -22,25 +24,31 @@ impl MimirClient {
         Ok(Self { client, config })
     }
 
+    #[inline]
+    fn add_org_id_header(&self, builder: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        if let Some(ref org_id) = self.config.org_id {
+            builder.header("X-Scope-OrgID", org_id)
+        } else {
+            builder
+        }
+    }
+
     pub async fn query_samples(
         &self,
         request: proto::ReadRequest,
     ) -> Result<proto::ReadResponse> {
         let url = format!("{}{}", self.config.url, self.config.remote_read_endpoint);
 
-        let mut req_builder = self
+        let req_builder = self
             .client
             .post(&url)
             .header("Content-Type", "application/x-protobuf")
             .header("Accept", "application/x-protobuf");
 
-        // Add X-Scope-OrgID header if configured
-        if let Some(ref org_id) = self.config.org_id {
-            req_builder = req_builder.header("X-Scope-OrgID", org_id);
-        }
+        let req_builder = self.add_org_id_header(req_builder);
 
         // Encode protobuf request
-        let mut buf = Vec::new();
+        let mut buf = Vec::with_capacity(request.encoded_len());
         request
             .encode(&mut buf)
             .context("Failed to encode ReadRequest")?;
@@ -58,6 +66,7 @@ impl MimirClient {
             .context("Failed to send request to Mimir")?;
 
         let status = response.status();
+
         let body = response
             .bytes()
             .await
@@ -89,16 +98,13 @@ impl MimirClient {
     ) -> Result<serde_json::Value> {
         let url = format!("{}{}", self.config.url, self.config.list_labels_endpoint);
 
-        let mut req_builder = self
+        let req_builder = self
             .client
             .post(&url)
             .header("Accept", "application/json")
             .form(&request_body);
 
-        // Add X-Scope-OrgID header if configured
-        if let Some(ref org_id) = self.config.org_id {
-            req_builder = req_builder.header("X-Scope-OrgID", org_id);
-        }
+        let req_builder = self.add_org_id_header(req_builder);
 
         let response = req_builder
             .send()
@@ -106,10 +112,6 @@ impl MimirClient {
             .context("Failed to send request to Mimir")?;
 
         let status = response.status();
-        // let response_body = response
-        //     .text()
-        //     .await
-        //     .context("Failed to read response body")?;
 
         let response_body = response
             .json::<serde_json::Value>()
@@ -132,29 +134,25 @@ impl MimirClient {
         label_name: &str,
         request_body: HashMap<String, String>,
     ) -> Result<serde_json::Value> {
-        
-        if !self.config.list_label_values_endpoint.contains("{}"){
+        if !self.config.list_label_values_endpoint.contains("{}") {
             anyhow::bail!(
                 "Mimir list_label_values_endpoint is not configured properly: missing '{{}}' placeholder for label name"
             );
         }
-        
+
         let endpoint = self
             .config
             .list_label_values_endpoint
             .replace("{}", label_name);
         let url = format!("{}{}", self.config.url, endpoint);
 
-        let mut req_builder = self
+        let req_builder = self
             .client
             .get(&url)
             .header("Accept", "application/json")
             .form(&request_body);
 
-        // Add X-Scope-OrgID header if configured
-        if let Some(ref org_id) = self.config.org_id {
-            req_builder = req_builder.header("X-Scope-OrgID", org_id);
-        }
+        let req_builder = self.add_org_id_header(req_builder);
 
         let response = req_builder
             .send()
@@ -162,10 +160,6 @@ impl MimirClient {
             .context("Failed to send request to Mimir")?;
 
         let status = response.status();
-        // let response_body = response
-        //     .text()
-        //     .await
-        //     .context("Failed to read response body")?;
 
         let response_body = response
             .json::<serde_json::Value>()
@@ -190,10 +184,10 @@ impl MimirClient {
     pub async fn query_streamed_chunks(
         &self,
         request: proto::ReadRequest,
-    ) -> Result<Vec<proto::ChunkedReadResponse>> {
+    ) -> Result<proto::ReadResponse> {
         let url = format!("{}{}", self.config.url, self.config.remote_read_endpoint);
 
-        let mut req_builder = self
+        let req_builder = self
             .client
             .post(&url)
             .header("Content-Type", "application/x-protobuf")
@@ -202,13 +196,10 @@ impl MimirClient {
                 "application/x-streamed-protobuf; proto=prometheus.ChunkedReadResponse",
             );
 
-        // Add X-Scope-OrgID header if configured
-        if let Some(ref org_id) = self.config.org_id {
-            req_builder = req_builder.header("X-Scope-OrgID", org_id);
-        }
+        let req_builder = self.add_org_id_header(req_builder);
 
         // Encode protobuf request
-        let mut buf = Vec::new();
+        let mut buf = Vec::with_capacity(request.encoded_len());
         request
             .encode(&mut buf)
             .context("Failed to encode ReadRequest")?;
@@ -226,96 +217,57 @@ impl MimirClient {
             .context("Failed to send request to Mimir")?;
 
         let status = response.status();
-        let body = response
-            .bytes()
-            .await
-            .context("Failed to read response body")?;
 
         if !status.is_success() {
             anyhow::bail!(
-                "Mimir returned error status {}: {}",
-                status,
-                String::from_utf8_lossy(&body)
+                "Mimir returned error status {}",
+                status
             );
         }
 
-        // Decompress Snappy response
-        let mut decoder = Decoder::new();
-        let decompressed = decoder
-            .decompress_vec(&body)
-            .context("Failed to decompress response with Snappy")?;
+        let results = (0..request.queries.len())
+            .map(|_| proto::QueryResult::default())
+            .collect();
+        let mut read_response = proto::ReadResponse { results };
 
-        // Parse streamed chunked responses
-        // The response is a stream of length-prefixed ChunkedReadResponse messages
-        let mut chunks = Vec::new();
+        let mut decoder = ChunkedStreamDecoder::new_default();
+        let mut body = response.bytes_stream();
 
-        // If empty response, return empty chunks
-        if decompressed.is_empty() {
-            return Ok(chunks);
-        }
+        while let Some(item) = body.next().await {
+            let bytes = item.context("Failed to read bytes from response body")?;
+            decoder.add_bytes(&bytes);
 
-        let data: &[u8] = decompressed.as_ref();
+            // Parse all complete messages available in the buffer
+            while let Some(chunked_msg) = decoder.try_parse_message()? {
+                let query_idx = chunked_msg.query_index as usize;
+                if query_idx >= read_response.results.len() {
+                    return Err(anyhow::anyhow!(
+                        "query_index {} out of bounds (have {} queries)",
+                        query_idx,
+                        read_response.results.len()
+                    ));
+                }
 
-        // Try to detect if Mimir returned regular ReadResponse instead of streamed chunks
-        // If we can parse it as ReadResponse, Mimir doesn't support streamed chunks
-        if let Ok(read_response) = proto::ReadResponse::decode(data) {
-            // Mimir returned Samples format instead of streamed chunks
-            // Convert ReadResponse to ChunkedReadResponse format for compatibility
-            anyhow::bail!(
-                "Mimir returned SAMPLES format instead of STREAMED_XOR_CHUNKS. \
-                This Mimir instance may not support streamed chunks. \
-                Found {} query results with {} total time series.",
-                read_response.results.len(),
-                read_response.results.iter().map(|r| r.timeseries.len()).sum::<usize>()
-            );
-        }
+                // Process each series and its chunks
+                for series in chunked_msg.chunked_series.iter() {
+                    let all_samples = decode_xor_chunks_to_samples(series.chunks.iter())?;
 
-        // Parse as streamed chunks
-        let mut offset = 0;
+                    let time_series = proto::TimeSeries {
+                        labels: series.labels.clone(),
+                        samples: all_samples,
+                        exemplars: Vec::new(),
+                        histograms: Vec::new(),
+                    };
 
-        while offset < data.len() {
-            // Read varint length prefix
-            let (length, bytes_read) =
-                decode_varint(&data[offset..]).context("Failed to decode varint length")?;
-            offset += bytes_read;
-
-            // Read the message
-            if offset + length > data.len() {
-                anyhow::bail!(
-                    "Incomplete chunked message: offset={}, length={}, data_len={}, remaining={}",
-                    offset,
-                    length,
-                    data.len(),
-                    data.len() - offset
-                );
+                    read_response.results[query_idx].timeseries.push(time_series);
+                }
             }
-
-            let chunk = proto::ChunkedReadResponse::decode(&data[offset..offset + length])
-                .context("Failed to decode ChunkedReadResponse")?;
-            chunks.push(chunk);
-            offset += length;
         }
 
-        Ok(chunks)
-    }
-}
-
-// Helper function to decode varint from bytes
-fn decode_varint(data: &[u8]) -> Result<(usize, usize)> {
-    let mut result: u64 = 0;
-    let mut shift = 0;
-    let mut bytes_read = 0;
-
-    for &byte in data.iter().take(10) {
-        bytes_read += 1;
-        result |= ((byte & 0x7F) as u64) << shift;
-
-        if byte & 0x80 == 0 {
-            return Ok((result as usize, bytes_read));
+        if decoder.has_remaining_bytes() {
+            println!("Warning: {} bytes remaining in buffer after stream ended", decoder.unread_bytes());
         }
 
-        shift += 7;
+        Ok(read_response)
     }
-
-    anyhow::bail!("Invalid varint encoding")
 }
